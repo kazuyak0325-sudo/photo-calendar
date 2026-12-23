@@ -307,7 +307,8 @@ body.hg-on .hg{display:block}
     <button id="openFiles" class="btn" title="写真を選ぶ">🖼 写真を選ぶ</button></div>
   <div class="mg"><div class="mh">ファイル</div>
     <button id="newCal" class="btn" title="何も入っていない新しいカレンダーを作る">📄 新規</button>
-    <button id="openSaves" class="btn">💾 保存・開く</button></div>
+    <button id="openSaves" class="btn">💾 保存・開く</button>
+    <button id="sendCal" class="btn" title="印刷を頼むときなどに、カレンダーをファイルにして送る">📤 データを送る</button></div>
   <div class="mg"><div class="mh">飾る・作る</div>
     <button id="openDeco" class="btn" title="文字ボックス・吹き出し・スタンプ">✏️ 飾り</button>
     <button id="openCollage" class="btn" title="たくさんの写真から人物を切り抜いて並べる">🧩 コラージュ</button></div>
@@ -914,7 +915,7 @@ document.getElementById("saveList").addEventListener("click", async e => {
 });
 document.getElementById("saveFile").addEventListener("click", async () => {
   msg("保存ファイルを作っています…");
-  const out = {app:"cal2027", version:1, saved:new Date().toLocaleString("ja-JP"), events, layouts, customs, style, decos, photos:{}};
+  const out = {app:"cal2027", version:1, saved:new Date().toLocaleString("ja-JP"), events, layouts, customs, style, decos, cover, free: FREE_N, patterns, year: YEAR, photos:{}};
   for (const [k,v] of Object.entries(photos)){
     const e = v.edit ? {...v.edit, mask: undefined, light: undefined, maskData: v.edit.mask ? await blobToData(v.edit.mask) : null, lightData: v.edit.light ? await blobToData(v.edit.light) : null} : null;
     out.photos[k] = {data: await blobToData(v.blob), zoom:v.zoom, ox:v.ox, oy:v.oy, cut:!!v.cut, origData: v.orig ? await blobToData(v.orig) : null, edit: e};
@@ -928,13 +929,61 @@ document.getElementById("saveFile").addEventListener("click", async () => {
   document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
   msg(`「${name}」をダウンロードフォルダに保存しました`);
 });
+/* ---------- send (smaller file for printing elsewhere) ---------- */
+async function shrinkBlob(b, max){
+  try { const bmp = await createImageBitmap(b), k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+    const alpha = /png|webp/.test(b.type);
+    if (k === 1 && !alpha && b.size < 1.5e6) return b;
+    const c = Object.assign(document.createElement("canvas"), {width: Math.round(bmp.width*k), height: Math.round(bmp.height*k)});
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    return await new Promise(res => c.toBlob(x => res(x || b), alpha ? "image/png" : "image/jpeg", .86));
+  } catch(e){ return b; }
+}
+const sendDlg = document.createElement("div"); sendDlg.className = "nd-back";
+sendDlg.innerHTML = `<div class="nd"><h2>📤 データを送る</h2>
+  <p>今のカレンダー（写真・予定・飾り・表紙も全部）を1つのファイルにします。メール（Gmailなど）やLINEで送れます。</p>
+  <p class="nd-safe">受け取った人は「☰ メニュー」→「💾 保存・開く」→「ファイルから開く」で、そのまま開いて印刷できます。</p>
+  <label class="ck"><input type="radio" name="sendQ" value="2400" checked> ふつう（A3の印刷にじゅうぶんな画質・おすすめ）</label>
+  <label class="ck"><input type="radio" name="sendQ" value="3600"> 高画質（ファイルが大きくなります）</label>
+  <div id="sendStat" style="font-size:13px;color:var(--muted)"></div>
+  <div class="nd-btns"><button class="btn" id="sendCancel">やめる</button><button class="btn primary" id="sendGo">ファイルを作って送る</button></div></div>`;
+document.body.appendChild(sendDlg);
+document.getElementById("sendCal").addEventListener("click", () => { document.getElementById("sendStat").textContent = ""; sendDlg.classList.add("open"); });
+document.getElementById("sendCancel").addEventListener("click", () => sendDlg.classList.remove("open"));
+document.getElementById("sendGo").addEventListener("click", async () => {
+  const btn = document.getElementById("sendGo"), st = document.getElementById("sendStat"), max = +document.querySelector('input[name="sendQ"]:checked').value;
+  btn.disabled = true;
+  try {
+    const out = {app:"cal2027", version:1, sent:true, saved:new Date().toLocaleString("ja-JP"), events, layouts, customs, style, decos, cover, free: FREE_N, patterns, year: YEAR, photos:{}, stickers:{}};
+    const ph = Object.entries(photos); let n = 0;
+    for (const [k, v] of ph){ st.textContent = `写真を準備しています… ${++n} / ${ph.length}`;
+      out.photos[k] = {data: await blobToData(await shrinkBlob(v.blob, max)), zoom:v.zoom, ox:v.ox, oy:v.oy, cut:!!v.cut, origData:null, edit:null}; }
+    for (const [m, arr] of Object.entries(stickers)) out.stickers[m] = await Promise.all(arr.map(async x => ({...x, blob: undefined, orig: undefined, edit: null, origData: null, data: await blobToData(await shrinkBlob(x.blob, max))})));
+    const now = new Date(), p2 = v => String(v).padStart(2,"0");
+    const name = `Calendar ${YEAR} ${now.getFullYear()}-${p2(now.getMonth()+1)}-${p2(now.getDate())}.json`;
+    const file = new File([JSON.stringify(out)], name, {type:"application/json"}), mb = (file.size / 1048576).toFixed(1);
+    st.textContent = `ファイルができました（${mb}MB）`;
+    if (navigator.canShare && navigator.canShare({files:[file]})){
+      try { await navigator.share({files:[file], title:"写真カレンダー", text:`${YEAR}年の写真カレンダーのデータです。写真カレンダーの「保存・開く」→「ファイルから開く」で開けます。`}); sendDlg.classList.remove("open"); toast("送る画面を開きました"); }
+      catch(e){ if (e.name !== "AbortError") throw e; st.textContent = `ファイルができました（${mb}MB）。もう一度「ファイルを作って送る」で送り先を選べます`; }
+    } else {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      st.innerHTML = `「${name}」（${mb}MB）をダウンロードフォルダに保存しました。<br>メールやLINEにこのファイルを添付して送ってください。` + (file.size > 25e6 ? "<br>※25MBより大きいので、Gmailでは自動でGoogleドライブのリンクになります。" : "");
+    }
+  } catch(e){ st.textContent = "うまく作れませんでした：" + (e.message || e); }
+  finally { btn.disabled = false; }
+});
 const loadPick = document.getElementById("loadPick");
 document.getElementById("loadFile").addEventListener("click", () => loadPick.click());
 loadPick.addEventListener("change", async () => {
   const f = loadPick.files[0]; loadPick.value = ""; if (!f) return;
   let d; try { d = JSON.parse(await f.text()); } catch(e){ msg("このファイルは読み込めませんでした"); return; }
   if (!d || d.app !== "cal2027"){ msg("このアプリの保存ファイルではありません"); return; }
+  // keep what was here before, so opening someone else's file never loses your own calendar
+  const before = `ファイルを開く前の自動保存 ${new Date().toLocaleString("ja-JP")}`;
+  await new Promise(res => { try { const tx = db.transaction("f", "readwrite"); tx.objectStore("f").put({name: before, saved: new Date().toLocaleString("ja-JP"), time: Date.now(), data: snapshot()}, "save:" + Date.now()); tx.oncomplete = res; tx.onerror = res; } catch(e){ res(); } });
   await applySnapshot(d); msg(`保存（${d.saved || ""}）を開きました`);
+  toast(`開きました。前の内容は「💾 保存・開く」に「${before}」として残してあります`);
 });
 
 /* ---------- undo history ---------- */
@@ -2580,7 +2629,7 @@ updateYearUI();
 .whatsnew ul{margin:6px 0 0;padding-left:1.2em;font-size:14px;line-height:1.6}.wn-ok{justify-self:end;min-width:110px;height:40px}
 @media print{.updban,.whatsnew-back,#topUpdate{display:none!important}}
 </style><script>
-const APP_VERSION = "20261224084951", APP_NOTES = [{"v": "20261224084951", "ver": "1.5", "title": "更新の動作確認", "notes": ["「🔄 更新」が正しく動くかを確かめるための版です（機能の変更はありません）"]}, {"v": "20261224084736", "ver": "1.4", "title": "バージョン番号", "notes": ["「v1.4」のようにバージョン番号を表示するようにしました（☰ メニューのいちばん下）"]}, {"v": "20261224084546", "title": "更新ボタンを確実に", "notes": ["「🔄 更新」を押したとき、確実に最新版を読み込むようにしました", "まだ新しい版が届いていないときは、そう表示します"], "ver": "1.3"}, {"v": "20261224084230", "title": "更新のお知らせと更新ボタン", "notes": ["新しい版が出ると、画面の上に「🔄 更新」ボタンとお知らせが出るようになりました", "更新したあと、何が変わったかをこの画面で表示します"], "ver": "1.2"}, {"v": "20261224083709", "title": "レイアウトとグリッド", "notes": ["写真枠のレイアウトが32種類に増えました", "「自分で編集」で1cm角のグリッドが出て、枠を線に合わせられます"], "ver": "1.1"}, {"v": "20261220184800", "ver": "1.0", "title": "iPhone版スタート", "notes": ["iPhoneのホーム画面から使えるようになりました"]}], APP_VER = (APP_NOTES[0] && APP_NOTES[0].ver) || "";
+const APP_VERSION = "20261224085450", APP_NOTES = [{"v": "20261224085450", "ver": "1.6", "title": "データを送る", "notes": ["「☰ メニュー」→「📤 データを送る」で、カレンダーをファイルにしてGmailやLINEで送れます", "受け取ったファイルは「💾 保存・開く」→「ファイルから開く」で開けます（今の内容は自動で残ります）"]}, {"v": "20261224084951", "ver": "1.5", "title": "更新の動作確認", "notes": ["「🔄 更新」が正しく動くかを確かめるための版です（機能の変更はありません）"]}, {"v": "20261224084736", "ver": "1.4", "title": "バージョン番号", "notes": ["「v1.4」のようにバージョン番号を表示するようにしました（☰ メニューのいちばん下）"]}, {"v": "20261224084546", "title": "更新ボタンを確実に", "notes": ["「🔄 更新」を押したとき、確実に最新版を読み込むようにしました", "まだ新しい版が届いていないときは、そう表示します"], "ver": "1.3"}, {"v": "20261224084230", "title": "更新のお知らせと更新ボタン", "notes": ["新しい版が出ると、画面の上に「🔄 更新」ボタンとお知らせが出るようになりました", "更新したあと、何が変わったかをこの画面で表示します"], "ver": "1.2"}, {"v": "20261224083709", "title": "レイアウトとグリッド", "notes": ["写真枠のレイアウトが32種類に増えました", "「自分で編集」で1cm角のグリッドが出て、枠を線に合わせられます"], "ver": "1.1"}, {"v": "20261220184800", "ver": "1.0", "title": "iPhone版スタート", "notes": ["iPhoneのホーム画面から使えるようになりました"]}], APP_VER = (APP_NOTES[0] && APP_NOTES[0].ver) || "";
 (() => {
   const fmt = v => String(v).replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, "$1/$2/$3 $4:$5");
   const gt = document.getElementById("gTitle"); if (gt && APP_VER) gt.innerHTML += ` <span style="font-size:13px;font-weight:500;color:#8a7d70">v${APP_VER}</span>`;
