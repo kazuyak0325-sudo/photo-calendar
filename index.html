@@ -60,6 +60,11 @@ select.btn{padding:0 8px}
 .menupop .mrow{display:grid;gap:5px;font-size:13px;color:var(--ink)}
 .menupop label.mrow:has(input[type=checkbox]){display:flex;align-items:center;gap:7px}
 @media print{.menupop{display:none!important}}
+.page .edgrid{position:absolute;inset:0;pointer-events:none;z-index:4;display:none}
+.page.editing .edgrid{display:block}
+.gridlbl{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--muted)}
+.gridlbl select{font:inherit;height:32px;border:1px solid #cfcac3;border-radius:8px;padding:0 6px;background:#fff;color:var(--ink)}
+@media print{.edgrid{display:none!important}}
 .patlbl{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--muted)}
 .patsel{font:inherit;height:36px;padding:0 8px;border:1px solid #cfcac3;border-radius:8px;background:#fff;color:var(--ink)}
 .fr{position:absolute;overflow:hidden;border-radius:2.8mm;background:#f2f2f2;outline:1.2mm dashed #bdbdbd;outline-offset:-1.2mm;touch-action:none;z-index:1}
@@ -121,7 +126,8 @@ body.dlg-on .pages{padding-right:430px!important;transition:padding .2s}
 .dlg h3{margin:0;font-size:17px}
 .dlg .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .lsel{position:relative}
-.lpop{position:absolute;z-index:70;top:42px;left:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:10px;display:none;grid-template-columns:repeat(4,64px);gap:8px}
+.lpop{position:absolute;z-index:70;top:42px;left:0;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 28px rgba(0,0,0,.18);padding:10px;display:none;grid-template-columns:repeat(6,64px);gap:8px;max-height:min(70vh,640px);overflow-y:auto}
+@media (max-width:600px){.lpop{grid-template-columns:repeat(4,64px)}}
 .lpop.open{display:grid}
 .lpop button{width:64px;height:96px;border:1px solid #ddd;border-radius:8px;background:#fff;padding:4px;cursor:pointer}
 .lpop button.on{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent) inset}
@@ -310,7 +316,7 @@ body.hg-on .hg{display:block}
     <button id="openStyle" class="btn">🎨 文字・色</button>
     <button id="openHanger" class="btn" title="ハンガーのガイド線">📏 ハンガー</button>
     <label class="mrow" title="写真のない枠は印刷しない"><input type="checkbox" id="hideEmpty" checked> 空き枠を隠す（印刷しない）</label></div>
-  <div class="mg"><div class="mh">予定</div>
+  <div class="mg"><div class="mh">アプリ</div><button id="appUpdate" class="btn">🔄 最新版に更新</button><div id="appVer" style="font-size:11px;color:var(--muted)"></div></div><div class="mg"><div class="mh">予定</div>
     <button id="openPlans" class="btn">🗓 予定・誕生日</button></div>
 </div>
 <div class="pages" id="pages"></div>
@@ -584,7 +590,7 @@ body.hg-on .hg{display:block}
 <script>
 {
 const BG = [];
-const GEO = {"u": 0.28151658767772514, "DY": 31.37754713804714, "top": 240, "step": 38.954081762065094, "px0": 395, "px1": 1005, "ptop": 300, "pbot": 1424.6224528619528, "layouts": {"A": [[0, 0, 1, 0.42], [0, 0.44, 0.49, 0.27], [0.51, 0.44, 0.49, 0.27], [0, 0.73, 1, 0.27]], "B": [[0, 0, 1, 0.55], [0, 0.57, 0.32, 0.2], [0.34, 0.57, 0.32, 0.2], [0.68, 0.57, 0.32, 0.2], [0, 0.79, 1, 0.21]], "C": [[0, 0, 0.49, 0.32], [0.51, 0, 0.49, 0.32], [0, 0.34, 0.49, 0.32], [0.51, 0.34, 0.49, 0.32], [0, 0.68, 0.49, 0.32], [0.51, 0.68, 0.49, 0.32]], "D": [[0, 0, 0.6, 0.5], [0.62, 0, 0.38, 0.24], [0.62, 0.26, 0.38, 0.24], [0, 0.52, 1, 0.48]], "E": [[0, 0, 1, 0.32], [0, 0.34, 1, 0.32], [0, 0.68, 1, 0.32]], "F": [[0, 0, 0.49, 0.6], [0.51, 0, 0.49, 0.29], [0.51, 0.31, 0.49, 0.29], [0, 0.62, 1, 0.38]], "G": [[0, 0, 1, 1]], "H": [[0, 0, 0.49, 0.49], [0.51, 0, 0.49, 0.49], [0, 0.51, 1, 0.49]], "I": [[0, 0, 1, 0.6], [0, 0.62, 0.49, 0.38], [0.51, 0.62, 0.49, 0.38]], "J": [[0, 0, 0.49, 0.49], [0.51, 0, 0.49, 0.49], [0, 0.51, 0.49, 0.49], [0.51, 0.51, 0.49, 0.49]], "K": [[0, 0, 0.38, 0.3], [0.4, 0, 0.6, 0.3], [0, 0.32, 0.6, 0.36], [0.62, 0.32, 0.38, 0.36], [0, 0.7, 1, 0.3]], "M": [[0, 0, 1, 0.55, "o"], [0, 0.57, 1, 0.43]], "N": [[0, 0, 1, 0.4], [0, 0.42, 0.32, 0.2, "o"], [0.34, 0.42, 0.32, 0.2, "o"], [0.68, 0.42, 0.32, 0.2, "o"], [0, 0.64, 1, 0.36]], "O": [[0, 0, 0.49, 0.3, "o"], [0.51, 0, 0.49, 0.3, "o"], [0, 0.32, 1, 0.68]], "P": [["c", 0.4, 0.2, 0.78], ["c", 0.7, 0.45, 0.58], ["c", 0.35, 0.63, 0.56], ["c", 0.68, 0.8, 0.46]], "Q": [[0, 0, 1, 0.45], ["c", 0.78, 0.45, 0.42], [0, 0.52, 0.62, 0.48], ["c", 0.74, 0.76, 0.48], ["c", 0.4, 0.52, 0.26]], "L": [[0, 0, 1, 0.45], [0, 0.47, 0.32, 0.53], [0.34, 0.47, 0.32, 0.53], [0.68, 0.47, 0.32, 0.53]]}, "monthLayout": {"1": "A", "2": "J", "3": "N", "4": "G", "5": "K", "6": "G", "7": "O", "8": "G", "9": "M", "10": "P", "11": "G", "12": "B"}, "cap": 0.705, "miniOy": 30.87000000000001, "slot": 20.348, "numR": 88, "digitDx": {"0": 0.0, "1": -0.72, "2": 0.112, "3": -0.208, "4": 0.16, "5": 0.56, "6": 0.16, "7": 0.064, "8": 0.0, "9": 0.096}, "holidays": ["2027-01-01", "2027-01-11", "2027-02-11", "2027-02-23", "2027-03-21", "2027-03-22", "2027-04-29", "2027-05-03", "2027-05-04", "2027-05-05", "2027-07-19", "2027-08-11", "2027-09-20", "2027-09-23", "2027-10-11", "2027-11-03", "2027-11-23", "2028-01-01", "2028-01-10", "2028-02-11", "2028-02-23"], "monthColors": {"1": "#e87233", "2": "#2d8c87", "3": "#db7799", "4": "#77aa4c", "5": "#f2b226", "6": "#606bbf", "7": "#1e99c6", "8": "#ed5b59", "9": "#8c66ad", "10": "#c18444", "11": "#5b8466", "12": "#9e334c"}};
+const GEO = {"u": 0.28151658767772514, "DY": 31.37754713804714, "top": 240, "step": 38.954081762065094, "px0": 395, "px1": 1005, "ptop": 300, "pbot": 1424.6224528619528, "layouts": {"A": [[0, 0, 1, 0.42], [0, 0.44, 0.49, 0.27], [0.51, 0.44, 0.49, 0.27], [0, 0.73, 1, 0.27]], "B": [[0, 0, 1, 0.55], [0, 0.57, 0.32, 0.2], [0.34, 0.57, 0.32, 0.2], [0.68, 0.57, 0.32, 0.2], [0, 0.79, 1, 0.21]], "C": [[0, 0, 0.49, 0.32], [0.51, 0, 0.49, 0.32], [0, 0.34, 0.49, 0.32], [0.51, 0.34, 0.49, 0.32], [0, 0.68, 0.49, 0.32], [0.51, 0.68, 0.49, 0.32]], "D": [[0, 0, 0.6, 0.5], [0.62, 0, 0.38, 0.24], [0.62, 0.26, 0.38, 0.24], [0, 0.52, 1, 0.48]], "E": [[0, 0, 1, 0.32], [0, 0.34, 1, 0.32], [0, 0.68, 1, 0.32]], "F": [[0, 0, 0.49, 0.6], [0.51, 0, 0.49, 0.29], [0.51, 0.31, 0.49, 0.29], [0, 0.62, 1, 0.38]], "G": [[0, 0, 1, 1]], "H": [[0, 0, 0.49, 0.49], [0.51, 0, 0.49, 0.49], [0, 0.51, 1, 0.49]], "I": [[0, 0, 1, 0.6], [0, 0.62, 0.49, 0.38], [0.51, 0.62, 0.49, 0.38]], "J": [[0, 0, 0.49, 0.49], [0.51, 0, 0.49, 0.49], [0, 0.51, 0.49, 0.49], [0.51, 0.51, 0.49, 0.49]], "K": [[0, 0, 0.38, 0.3], [0.4, 0, 0.6, 0.3], [0, 0.32, 0.6, 0.36], [0.62, 0.32, 0.38, 0.36], [0, 0.7, 1, 0.3]], "M": [[0, 0, 1, 0.55, "o"], [0, 0.57, 1, 0.43]], "N": [[0, 0, 1, 0.4], [0, 0.42, 0.32, 0.2, "o"], [0.34, 0.42, 0.32, 0.2, "o"], [0.68, 0.42, 0.32, 0.2, "o"], [0, 0.64, 1, 0.36]], "O": [[0, 0, 0.49, 0.3, "o"], [0.51, 0, 0.49, 0.3, "o"], [0, 0.32, 1, 0.68]], "P": [["c", 0.4, 0.2, 0.78], ["c", 0.7, 0.45, 0.58], ["c", 0.35, 0.63, 0.56], ["c", 0.68, 0.8, 0.46]], "Q": [[0, 0, 1, 0.45], ["c", 0.78, 0.45, 0.42], [0, 0.52, 0.62, 0.48], ["c", 0.74, 0.76, 0.48], ["c", 0.4, 0.52, 0.26]], "L": [[0, 0, 1, 0.45], [0, 0.47, 0.32, 0.53], [0.34, 0.47, 0.32, 0.53], [0.68, 0.47, 0.32, 0.53]], "R": [[0.0, 0.0, 0.49, 1.0], [0.51, 0.0, 0.49, 1.0]], "S": [[0.0, 0.0, 1.0, 0.49], [0.0, 0.51, 1.0, 0.49]], "AD": [[0.0, 0.0, 0.32, 1.0], [0.34, 0.0, 0.32, 1.0], [0.68, 0.0, 0.32, 1.0]], "Y": [[0.0, 0.0, 1.0, 0.235], [0.0, 0.255, 1.0, 0.235], [0.0, 0.51, 1.0, 0.235], [0.0, 0.765, 1.0, 0.235]], "T": [[0.0, 0.0, 0.49, 0.235], [0.51, 0.0, 0.49, 0.235], [0.0, 0.255, 0.49, 0.235], [0.51, 0.255, 0.49, 0.235], [0.0, 0.51, 0.49, 0.235], [0.51, 0.51, 0.49, 0.235], [0.0, 0.765, 0.49, 0.235], [0.51, 0.765, 0.49, 0.235]], "U": [[0.0, 0.0, 0.32, 0.32], [0.34, 0.0, 0.32, 0.32], [0.68, 0.0, 0.32, 0.32], [0.0, 0.34, 0.32, 0.32], [0.34, 0.34, 0.32, 0.32], [0.68, 0.34, 0.32, 0.32], [0.0, 0.68, 0.32, 0.32], [0.34, 0.68, 0.32, 0.32], [0.68, 0.68, 0.32, 0.32]], "V": [[0.0, 0.0, 0.32, 0.235], [0.34, 0.0, 0.32, 0.235], [0.68, 0.0, 0.32, 0.235], [0.0, 0.255, 0.32, 0.235], [0.34, 0.255, 0.32, 0.235], [0.68, 0.255, 0.32, 0.235], [0.0, 0.51, 0.32, 0.235], [0.34, 0.51, 0.32, 0.235], [0.68, 0.51, 0.32, 0.235], [0.0, 0.765, 0.32, 0.235], [0.34, 0.765, 0.32, 0.235], [0.68, 0.765, 0.32, 0.235]], "W": [[0, 0, 0.66, 1], [0.68, 0, 0.32, 0.32], [0.68, 0.34, 0.32, 0.32], [0.68, 0.68, 0.32, 0.32]], "X": [[0, 0, 1, 0.38], [0, 0.4, 0.49, 0.29], [0.51, 0.4, 0.49, 0.29], [0, 0.71, 0.49, 0.29], [0.51, 0.71, 0.49, 0.29]], "Z": [[0, 0, 1, 0.58], [0, 0.6, 0.235, 0.4], [0.255, 0.6, 0.235, 0.4], [0.51, 0.6, 0.235, 0.4], [0.765, 0.6, 0.235, 0.4]], "AE": [[0, 0, 1, 0.2], [0, 0.22, 1, 0.56], [0, 0.8, 1, 0.2]], "AA": [[0, 0, 0.64, 0.31], [0.36, 0.345, 0.64, 0.31], [0, 0.69, 0.64, 0.31]], "AB": [[0.0, 0.0, 0.49, 0.49], [0.51, 0.0, 0.49, 0.49], [0.0, 0.51, 0.49, 0.49], [0.51, 0.51, 0.49, 0.49], ["c", 0.5, 0.5, 0.5]], "AC": [[0.0, 0.0, 0.48, 0.32, "o"], [0.5, 0.0, 0.48, 0.32, "o"], [0.0, 0.3333, 0.48, 0.32, "o"], [0.5, 0.3333, 0.48, 0.32, "o"], [0.0, 0.6667, 0.48, 0.32, "o"], [0.5, 0.6667, 0.48, 0.32, "o"]], "AF": [["c", 0.5, 0.36, 0.82], ["c", 0.26, 0.84, 0.42], ["c", 0.74, 0.84, 0.42]]}, "monthLayout": {"1": "A", "2": "J", "3": "N", "4": "G", "5": "K", "6": "G", "7": "O", "8": "G", "9": "M", "10": "P", "11": "G", "12": "B"}, "cap": 0.705, "miniOy": 30.87000000000001, "slot": 20.348, "numR": 88, "digitDx": {"0": 0.0, "1": -0.72, "2": 0.112, "3": -0.208, "4": 0.16, "5": 0.56, "6": 0.16, "7": 0.064, "8": 0.0, "9": 0.096}, "holidays": ["2027-01-01", "2027-01-11", "2027-02-11", "2027-02-23", "2027-03-21", "2027-03-22", "2027-04-29", "2027-05-03", "2027-05-04", "2027-05-05", "2027-07-19", "2027-08-11", "2027-09-20", "2027-09-23", "2027-10-11", "2027-11-03", "2027-11-23", "2028-01-01", "2028-01-10", "2028-02-11", "2028-02-23"], "monthColors": {"1": "#e87233", "2": "#2d8c87", "3": "#db7799", "4": "#77aa4c", "5": "#f2b226", "6": "#606bbf", "7": "#1e99c6", "8": "#ed5b59", "9": "#8c66ad", "10": "#c18444", "11": "#5b8466", "12": "#9e334c"}};
 const DEFAULT_PHOTOS = {};
 const DEFAULT_EVENTS = {"2027-12-25":{t:"Merry Christmas",i:"santa"}};
 const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -636,7 +642,7 @@ const iconSvg = (k, px) => { const ic = ICONS[k]; if (k==="none") return `<svg v
   const pad=2, vb=`${-pad} ${-ic.h-4-pad} ${Math.max(ic.w,ic.h)+pad*2} ${ic.h+4+pad*2}`; return `<svg viewBox="${vb}">${ic.svg}</svg>`; };
 
 /* ---------- layouts ---------- */
-const LAYOUT_NAMES = {A:"大1＋中2＋横長",B:"大1＋小3＋横長",C:"6マス",D:"大＋小2＋下大",E:"横長3段",F:"縦長＋小2＋横長",G:"1枚",H:"2つ＋横長",I:"大1＋下2",J:"4マス",K:"モザイク5",L:"横長＋縦長3",M:"大きい丸＋横長",N:"横長＋丸3＋横長",O:"丸2＋大",P:"丸の重ね4",Q:"四角と丸の重ね"};
+const LAYOUT_NAMES = {A:"大1＋中2＋横長",B:"大1＋小3＋横長",C:"6マス",D:"大＋小2＋下大",E:"横長3段",F:"縦長＋小2＋横長",G:"1枚",H:"2つ＋横長",I:"大1＋下2",J:"4マス",K:"モザイク5",L:"横長＋縦長3",M:"大きい丸＋横長",N:"横長＋丸3＋横長",O:"丸2＋大",P:"丸の重ね4",Q:"四角と丸の重ね",R:"縦2列",S:"上下2段",AD:"縦長3列",Y:"横長4段",T:"8マス",U:"9マス",V:"12マス",W:"大1＋右に縦3",X:"横長＋4マス",Z:"大1＋下に縦長4",AE:"帯＋大＋帯",AA:"互い違い3",AB:"4マス＋真ん中に丸",AC:"丸6",AF:"大きい丸＋小さい丸2"};
 const LAYOUT_ORDER = Object.keys(LAYOUT_NAMES).filter(k => GEO.layouts[k]);
 LAYOUT_NAMES.custom = "自分で作ったレイアウト";
 const PAGE_UH = 420 / GEO.u;   // page height in design units
@@ -964,13 +970,38 @@ document.addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.ke
 
 /* ---------- custom layout editor ---------- */
 let editM = null, selI = null;
-const SNAP = 5, snap = v => Math.round(v / SNAP) * SNAP;
+const SNAP = 5;
+let gridOpt = Object.assign({mm:10, snap:true}, ls.get("cal2027-grid", {}));
+const gridU = () => gridOpt.mm / U;   // grid step in design units
+// snap a position (x from the page's left edge, y from its top edge) or a size to the grid
+const snapX = v => gridOpt.snap && gridOpt.mm ? Math.round(v / gridU()) * gridU() : Math.round(v / SNAP) * SNAP;
+const snapY = v => gridOpt.snap && gridOpt.mm ? Math.round((v + DY) / gridU()) * gridU() - DY : Math.round(v / SNAP) * SNAP;
+const snap = v => gridOpt.snap && gridOpt.mm ? Math.max(gridU(), Math.round(v / gridU()) * gridU()) : Math.round(v / SNAP) * SNAP;
+function drawEdGrid(m){
+  const pg = pageEls[m].pg; let g = pg.querySelector(".edgrid");
+  if (!g){ g = document.createElement("div"); g.className = "edgrid"; pg.appendChild(g); }
+  const s = gridOpt.mm;
+  g.style.display = s ? "" : "none";
+  if (s){ const major = s * (s < 10 ? 4 : 5);
+    g.style.backgroundImage = `linear-gradient(to right, rgba(232,116,47,.9) 0 .35mm, transparent .35mm), linear-gradient(to bottom, rgba(232,116,47,.9) 0 .35mm, transparent .35mm),
+      linear-gradient(to right, rgba(60,120,200,.55) 0 .45mm, transparent .45mm), linear-gradient(to bottom, rgba(60,120,200,.55) 0 .45mm, transparent .45mm),
+      linear-gradient(to right, rgba(60,120,200,.3) 0 .3mm, transparent .3mm), linear-gradient(to bottom, rgba(60,120,200,.3) 0 .3mm, transparent .3mm)`;
+    g.style.backgroundSize = `297mm 420mm, 297mm 420mm, ${major}mm ${major}mm, ${major}mm ${major}mm, ${s}mm ${s}mm, ${s}mm ${s}mm`;
+    g.style.backgroundPosition = `148.33mm 0, 0 209.83mm, 0 0, 0 0, 0 0, 0 0`;
+    g.style.backgroundRepeat = "no-repeat, no-repeat, repeat, repeat, repeat, repeat"; }
+  const h = pageEls[m].head, sel = h.querySelector(".gridsel"), ck = h.querySelector(".gridsnap");
+  if (sel) sel.value = String(s); if (ck){ ck.checked = !!gridOpt.snap; ck.disabled = !s; }
+}
+document.addEventListener("change", e => {
+  if (e.target.matches(".gridsel")){ gridOpt.mm = +e.target.value; ls.set("cal2027-grid", gridOpt); if (editM !== null) drawEdGrid(editM); }
+  if (e.target.matches(".gridsnap")){ gridOpt.snap = e.target.checked; ls.set("cal2027-grid", gridOpt); }
+});
 function startEdit(m){
   if (editM !== null && editM !== m) finishEdit();
   if (layouts[m] !== "custom"){ pushHist(); customs[m] = rectsFor(m).map(r => ({...r})); layouts[m] = "custom"; saveCustoms(); saveLayouts(); }
   editM = m; selI = null;
   pageEls[m].pg.classList.add("editing"); pageEls[m].head.classList.add("editing");
-  buildFrames(m);
+  buildFrames(m); drawEdGrid(m);
 }
 function finishEdit(){
   if (editM === null) return;
@@ -1030,7 +1061,7 @@ pagesEl.addEventListener("pointermove", e => {
   if (ed.resize){
     f.w = Math.max(60, snap(ed.f0.w + dx)); f.h = Math.max(60, snap(ed.f0.h + dy));
     if (f.c){ const s = Math.max(f.w, f.h); f.w = f.h = s; }
-  } else { f.x = snap(ed.f0.x + dx); f.y = snap(ed.f0.y + dy); }
+  } else { f.x = snapX(ed.f0.x + dx); f.y = snapY(ed.f0.y + dy); }
   f.x = Math.max(0, Math.min(1055 - f.w, f.x)); f.y = Math.max(-DY, Math.min(1492 - DY - f.h, f.y));
   placeFrame(editM, ed.i);
 }, true);
@@ -2437,7 +2468,7 @@ function setPattern(m, v){ patterns[m] = v; placeRows(m); buildFrames(m); pageEl
   const sel = pageEls[m].head.querySelector(".patsel"); if (sel) sel.value = v; }
 function buildPage(m){
   const head = document.createElement("div"); head.className = "mhead" + (m === 0 ? " cvhead" : ""); head.id = "m"+m;
-  head.innerHTML = `<b>${m === 0 ? "表紙" : m > 12 ? "白紙ページ " + (m - 12) : m + "月 " + MONTHS[m-1]}</b>${m >= 1 && m <= 12 ? `<label class="patlbl">形 <select class="patsel" data-m="${m}">${Object.entries(PATTERNS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>` : ""}<div class="lsel"><button class="btn" data-m="${m}">レイアウト：<span></span> ▾</button><div class="lpop"></div></div><button class="btn edit-btn" data-m="${m}">自分で編集</button><button class="btn put-btn" data-m="${m}" style="border-color:var(--accent);color:var(--accent);font-weight:700">📌 写真を置く</button><div class="edbar"><button class="btn" data-ed="rect">＋ 四角</button><button class="btn" data-ed="circ">＋ 丸</button><button class="btn" data-ed="front">前面へ</button><button class="btn" data-ed="unphoto">写真を外す</button><button class="btn" data-ed="del">枠を消す</button><button class="btn primary" data-ed="done">完了</button></div>` + (m === 0 ? COVER_BAR : "") + (m > 12 ? `<button class="btn delfree-btn" data-m="${m}" title="このページと中身を消します">🗑 このページを消す</button><span class="freehint">「📌 写真を置く」で写真、「✏️ 飾り」で文字や吹き出しを自由に置けます</span>` : "");
+  head.innerHTML = `<b>${m === 0 ? "表紙" : m > 12 ? "白紙ページ " + (m - 12) : m + "月 " + MONTHS[m-1]}</b>${m >= 1 && m <= 12 ? `<label class="patlbl">形 <select class="patsel" data-m="${m}">${Object.entries(PATTERNS).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></label>` : ""}<div class="lsel"><button class="btn" data-m="${m}">レイアウト：<span></span> ▾</button><div class="lpop"></div></div><button class="btn edit-btn" data-m="${m}">自分で編集</button><button class="btn put-btn" data-m="${m}" style="border-color:var(--accent);color:var(--accent);font-weight:700">📌 写真を置く</button><div class="edbar"><button class="btn" data-ed="rect">＋ 四角</button><button class="btn" data-ed="circ">＋ 丸</button><button class="btn" data-ed="front">前面へ</button><button class="btn" data-ed="unphoto">写真を外す</button><button class="btn" data-ed="del">枠を消す</button><label class="gridlbl">グリッド <select class="gridsel"><option value="0">なし</option><option value="5">5mm</option><option value="10">10mm</option><option value="20">20mm</option></select></label><label class="gridlbl"><input type="checkbox" class="gridsnap"> 線に合わせる</label><button class="btn primary" data-ed="done">完了</button></div>` + (m === 0 ? COVER_BAR : "") + (m > 12 ? `<button class="btn delfree-btn" data-m="${m}" title="このページと中身を消します">🗑 このページを消す</button><span class="freehint">「📌 写真を置く」で写真、「✏️ 飾り」で文字や吹き出しを自由に置けます</span>` : "");
   const wrap = document.createElement("div"); wrap.className = "wrap";
   const pg = document.createElement("div"); pg.className = "page";
   pg.innerHTML = `<svg class="ov" viewBox="0 0 297 420" xmlns="http://www.w3.org/2000/svg"></svg><div class="hg"></div>`;
@@ -2536,6 +2567,27 @@ updateYearUI();
 }
 </script>
 <script>
+const APP_VERSION = "20261224083709";
+(() => {
+  const vEl = document.getElementById("appVer"); if (vEl) vEl.textContent = "今の版：" + APP_VERSION.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, "$1/$2/$3 $4:$5");
+  async function hardUpdate(){
+    try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch(e){}
+    try { for (const k of await caches.keys()) await caches.delete(k); } catch(e){}
+    location.replace(location.pathname + "?v=" + Date.now());
+  }
+  document.getElementById("appUpdate")?.addEventListener("click", hardUpdate);
+  let shown = false;
+  async function check(){
+    if (shown || !location.protocol.startsWith("http")) return;
+    try { const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) return; const j = await r.json();
+      if (j.v && j.v !== APP_VERSION){ shown = true;
+        const b = document.createElement("div"); b.className = "toast"; b.style.cssText += ";display:flex;gap:12px;align-items:center;white-space:nowrap;z-index:500;bottom:max(28px,env(safe-area-inset-bottom))";
+        b.innerHTML = '新しい版があります <button class="btn primary" style="height:34px;white-space:nowrap">🔄 更新する</button>';
+        b.querySelector("button").onclick = hardUpdate; document.body.appendChild(b); } } catch(e){}
+  }
+  check(); document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  if (location.search.includes("v=")) history.replaceState(null, "", location.pathname);
+})();
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 </script>
