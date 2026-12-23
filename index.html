@@ -2580,16 +2580,25 @@ updateYearUI();
 .whatsnew ul{margin:6px 0 0;padding-left:1.2em;font-size:14px;line-height:1.6}.wn-ok{justify-self:end;min-width:110px;height:40px}
 @media print{.updban,.whatsnew-back,#topUpdate{display:none!important}}
 </style><script>
-const APP_VERSION = "20261224084230", APP_NOTES = [{"v": "20261224084230", "title": "更新のお知らせと更新ボタン", "notes": ["新しい版が出ると、画面の上に「🔄 更新」ボタンとお知らせが出るようになりました", "更新したあと、何が変わったかをこの画面で表示します"]}, {"v": "20261224083709", "title": "レイアウトとグリッド", "notes": ["写真枠のレイアウトが32種類に増えました", "「自分で編集」で1cm角のグリッドが出て、枠を線に合わせられます"]}];
+const APP_VERSION = "20261224084546", APP_NOTES = [{"v": "20261224084546", "title": "更新ボタンを確実に", "notes": ["「🔄 更新」を押したとき、確実に最新版を読み込むようにしました", "まだ新しい版が届いていないときは、そう表示します"]}, {"v": "20261224084230", "title": "更新のお知らせと更新ボタン", "notes": ["新しい版が出ると、画面の上に「🔄 更新」ボタンとお知らせが出るようになりました", "更新したあと、何が変わったかをこの画面で表示します"]}, {"v": "20261224083709", "title": "レイアウトとグリッド", "notes": ["写真枠のレイアウトが32種類に増えました", "「自分で編集」で1cm角のグリッドが出て、枠を線に合わせられます"]}];
 (() => {
   const fmt = v => String(v).replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, "$1/$2/$3 $4:$5");
   const vEl = document.getElementById("appVer"); if (vEl) vEl.textContent = "今の版：" + fmt(APP_VERSION);
   async function hardUpdate(){
     const b = document.getElementById("topUpdate"); if (b){ b.disabled = true; b.textContent = "更新中…"; }
-    try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch(e){}
+    try { sessionStorage.setItem("upd-from", APP_VERSION); } catch(e){}
+    // drop the service worker and every cached copy, then load the page straight from the internet
+    try { const rs = await navigator.serviceWorker?.getRegistrations(); for (const r of rs || []) await r.unregister(); } catch(e){}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch(e){}
+    try { await fetch(location.pathname + "?v=" + Date.now(), {cache:"reload"}); } catch(e){}
     location.replace(location.pathname + "?v=" + Date.now());
   }
+  // came back from an update but still on the same version → the new one is not out yet
+  (async () => { let from = null; try { from = sessionStorage.getItem("upd-from"); sessionStorage.removeItem("upd-from"); } catch(e){}
+    if (!from) return;
+    const t = document.createElement("div"); t.className = "toast"; t.style.zIndex = 650;
+    t.textContent = from === APP_VERSION ? "まだ新しい版が届いていません。数分待ってから、もう一度「🔄 更新」を押してください" : "最新版になりました（" + fmt(APP_VERSION) + "）";
+    document.body.appendChild(t); setTimeout(() => t.remove(), 6000); })();
   document.getElementById("appUpdate")?.addEventListener("click", hardUpdate);
   document.getElementById("topUpdate")?.addEventListener("click", hardUpdate);
   const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
