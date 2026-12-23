@@ -295,6 +295,7 @@ body.hg-on .hg{display:block}
   <button id="zin" class="btn" title="拡大表示" style="width:32px;padding:0">＋</button>
   <button id="zout" class="btn" title="縮小表示" style="width:32px;padding:0">－</button>
   <button id="menuBtn" class="btn" style="font-weight:700" aria-expanded="false">☰ メニュー<span class="lg"> ▾</span></button>
+  <button id="topUpdate" class="btn primary" style="display:none;font-weight:700" title="新しい版に更新">🔄 更新</button>
   <button id="undo" class="btn" disabled title="元に戻す（Ctrl+Z）">↶<span class="lg"> 元に戻す</span></button>
   <span id="saveMsg" style="color:var(--muted);font-size:13px"></span>
   <span style="flex:1 1 auto"></span>
@@ -2566,28 +2567,66 @@ updateYearUI();
 })();
 }
 </script>
-<script>
-const APP_VERSION = "20261224083709";
+<style>
+.updban{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 64px);transform:translateX(-50%);z-index:450;display:flex;gap:10px;align-items:center;background:#fff7ef;border:1.5px solid #E8742F;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(0,0,0,.18);width:min(560px,94vw)}
+.updban .ub-t{display:grid;gap:2px;flex:1;font-size:14px;min-width:0}.updban .ub-t span{font-size:12px;color:#7a6a5a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.updban .btn{white-space:nowrap;height:36px}
+#topUpdate{animation:upd-pulse 1.6s ease-in-out infinite}
+@keyframes upd-pulse{0%,100%{box-shadow:0 0 0 0 rgba(232,116,47,.6)}50%{box-shadow:0 0 0 6px rgba(232,116,47,0)}}
+.whatsnew-back{position:fixed;inset:0;background:rgba(30,25,20,.45);z-index:600;display:flex;align-items:center;justify-content:center;padding:16px}
+.whatsnew{background:#fff;border-radius:18px;padding:22px 22px 18px;width:min(440px,100%);max-height:85vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.3);display:grid;gap:12px}
+.whatsnew h2{margin:0;font-size:20px}.wn-sec{background:#f6f3ee;border-radius:12px;padding:10px 14px}
+.wn-h{font-weight:700;font-size:15px;display:flex;justify-content:space-between;gap:8px}.wn-h span{font-weight:400;font-size:11px;color:#8a7d70}
+.whatsnew ul{margin:6px 0 0;padding-left:1.2em;font-size:14px;line-height:1.6}.wn-ok{justify-self:end;min-width:110px;height:40px}
+@media print{.updban,.whatsnew-back,#topUpdate{display:none!important}}
+</style><script>
+const APP_VERSION = "20261224084230", APP_NOTES = [{"v": "20261224084230", "title": "更新のお知らせと更新ボタン", "notes": ["新しい版が出ると、画面の上に「🔄 更新」ボタンとお知らせが出るようになりました", "更新したあと、何が変わったかをこの画面で表示します"]}, {"v": "20261224083709", "title": "レイアウトとグリッド", "notes": ["写真枠のレイアウトが32種類に増えました", "「自分で編集」で1cm角のグリッドが出て、枠を線に合わせられます"]}];
 (() => {
-  const vEl = document.getElementById("appVer"); if (vEl) vEl.textContent = "今の版：" + APP_VERSION.replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, "$1/$2/$3 $4:$5");
+  const fmt = v => String(v).replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, "$1/$2/$3 $4:$5");
+  const vEl = document.getElementById("appVer"); if (vEl) vEl.textContent = "今の版：" + fmt(APP_VERSION);
   async function hardUpdate(){
+    const b = document.getElementById("topUpdate"); if (b){ b.disabled = true; b.textContent = "更新中…"; }
     try { const r = await navigator.serviceWorker?.getRegistration(); await r?.update(); } catch(e){}
     try { for (const k of await caches.keys()) await caches.delete(k); } catch(e){}
     location.replace(location.pathname + "?v=" + Date.now());
   }
   document.getElementById("appUpdate")?.addEventListener("click", hardUpdate);
+  document.getElementById("topUpdate")?.addEventListener("click", hardUpdate);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+  // new version available → button in the top bar + a banner just below it
   let shown = false;
   async function check(){
     if (shown || !location.protocol.startsWith("http")) return;
     try { const r = await fetch("version.json?t=" + Date.now(), {cache:"no-store"}); if (!r.ok) return; const j = await r.json();
-      if (j.v && j.v !== APP_VERSION){ shown = true;
-        const b = document.createElement("div"); b.className = "toast"; b.style.cssText += ";display:flex;gap:12px;align-items:center;white-space:nowrap;z-index:500;bottom:max(28px,env(safe-area-inset-bottom))";
-        b.innerHTML = '新しい版があります <button class="btn primary" style="height:34px;white-space:nowrap">🔄 更新する</button>';
-        b.querySelector("button").onclick = hardUpdate; document.body.appendChild(b); } } catch(e){}
+      if (!j.v || j.v === APP_VERSION) return; shown = true;
+      const tb = document.getElementById("topUpdate"); if (tb) tb.style.display = "";
+      const ban = document.createElement("div"); ban.className = "updban";
+      ban.innerHTML = `<div class="ub-t"><b>🎉 新しい版があります</b>${j.title ? `<span>${esc(j.title)}</span>` : ""}</div>
+        <button class="btn primary ub-go">🔄 今すぐ更新</button><button class="btn ub-x" title="あとで">あとで</button>`;
+      ban.querySelector(".ub-go").onclick = hardUpdate; ban.querySelector(".ub-x").onclick = () => ban.remove();
+      document.body.appendChild(ban);
+    } catch(e){}
   }
   check(); document.addEventListener("visibilitychange", () => { if (!document.hidden) check(); });
+  setInterval(check, 30 * 60 * 1000);
   if (location.search.includes("v=")) history.replaceState(null, "", location.pathname);
+  // after an update: show what changed, once
+  let seen = null; try { seen = localStorage.getItem("app-seen-ver"); } catch(e){}
+  const existing = (() => { try { return !!localStorage.getItem("cal2027-guide-seen"); } catch(e){ return false; } })();
+  try { localStorage.setItem("app-seen-ver", APP_VERSION); } catch(e){}
+  if (seen !== APP_VERSION && existing && APP_NOTES.length){
+    const news = APP_NOTES.filter(n => !seen || n.v > seen).slice(0, 3);
+    if (news.length){
+      const d = document.createElement("div"); d.className = "whatsnew-back";
+      d.innerHTML = `<div class="whatsnew"><h2>✨ 新しくなりました</h2>` +
+        news.map(n => `<div class="wn-sec"><div class="wn-h">${esc(n.title)}<span>${fmt(n.v)}</span></div><ul>${n.notes.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>`).join("") +
+        `<button class="btn primary wn-ok">OK</button></div>`;
+      d.querySelector(".wn-ok").onclick = () => d.remove(); d.addEventListener("click", e => { if (e.target === d) d.remove(); });
+      document.body.appendChild(d);
+    }
+  }
 })();
+
 if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 </script>
