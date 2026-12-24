@@ -240,7 +240,7 @@ body.hg-on .hg{display:block}
 .nd h2{margin:0;font-size:19px}.nd p{margin:0;color:#555;line-height:1.6}
 .nd .nd-safe{background:#f3f8ee;border-radius:8px;padding:8px 10px;color:#2f5a1f}
 .nd label{display:grid;gap:4px}.nd label.ck{display:flex;gap:8px;align-items:center}
-.nd input[type=text]{font:inherit;padding:7px 9px;border:1px solid #cfcac3;border-radius:8px}
+.nd input[type=text],.nd input[type=email]{font:inherit;padding:7px 9px;border:1px solid #cfcac3;border-radius:8px}
 .nd-btns{display:flex;justify-content:flex-end;gap:10px;margin-top:6px}
 .freehint{font-size:12px;color:var(--muted)}
 .addfree{display:flex;justify-content:center;padding:18px 0 30px}
@@ -941,45 +941,53 @@ async function shrinkBlob(b, max){
 }
 const sendDlg = document.createElement("div"); sendDlg.className = "nd-back";
 sendDlg.innerHTML = `<div class="nd"><h2>📤 データを送る</h2>
-  <p>今のカレンダー（写真・予定・飾り・表紙も全部）を1つのファイルにします。メール（Gmailなど）やLINEで送れます。</p>
-  <p class="nd-safe">受け取った人は「☰ メニュー」→「💾 保存・開く」→「ファイルから開く」で、そのまま開いて印刷できます。</p>
-  <label class="ck"><input type="radio" name="sendQ" value="2400" checked> ふつう（A3の印刷にじゅうぶんな画質・おすすめ）</label>
-  <label class="ck"><input type="radio" name="sendQ" value="3600"> 高画質（ファイルが大きくなります）</label>
+  <p>今のカレンダー（写真・予定・飾り・表紙も全部）を1つのファイルにして送ります。</p>
+  <label>送り先のメールアドレス（この端末だけに覚えます）<input type="email" id="sendTo" placeholder="例：xxxx@gmail.com" autocomplete="email"></label>
+  <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px"><label class="ck"><input type="radio" name="sendQ" value="2400" checked> ふつう（おすすめ）</label><label class="ck"><input type="radio" name="sendQ" value="3600"> 高画質</label></div>
   <div id="sendStat" style="font-size:13px;color:var(--muted)"></div>
-  <div class="nd-btns"><button class="btn" id="sendCancel">閉じる</button><button class="btn primary" id="sendGo">ファイルを作る</button><button class="btn" id="sendSave" style="display:none">💾 ファイルを保存</button><button class="btn primary" id="sendShare" style="display:none">📤 送る（Gmail・LINEなど）</button></div></div>`;
+  <div class="nd-btns" style="flex-wrap:wrap"><button class="btn" id="sendCancel">閉じる</button><button class="btn" id="sendSave" disabled>💾 保存だけ</button><button class="btn" id="sendGmail" disabled>✉️ Gmailで送る</button><button class="btn primary" id="sendShare" disabled>📤 送る</button></div>
+  <p class="nd-safe" style="font-size:12px">受け取った人は「☰ メニュー」→「💾 保存・開く」→「ファイルから開く」で開いて印刷できます。</p></div>`;
 document.body.appendChild(sendDlg);
-let sendFile = null;
-document.getElementById("sendCal").addEventListener("click", () => { sendFile = null; document.getElementById("sendStat").textContent = "";
-  document.getElementById("sendGo").style.display = ""; document.getElementById("sendShare").style.display = "none"; document.getElementById("sendSave").style.display = "none"; sendDlg.classList.add("open"); });
-function sendDownload(){ if (!sendFile) return; const a = document.createElement("a"); a.href = URL.createObjectURL(sendFile); a.download = sendFile.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-  document.getElementById("sendStat").innerHTML = `「${sendFile.name}」を保存しました（パソコンではダウンロードフォルダ）。<br>メールやLINEにこのファイルを添付して送ってください。`; }
-document.getElementById("sendSave").addEventListener("click", sendDownload);
-document.getElementById("sendShare").addEventListener("click", async () => { if (!sendFile) return;
-  try { await navigator.share({files:[sendFile], title:"写真カレンダー", text:`${YEAR}年の写真カレンダーのデータです。写真カレンダーの「保存・開く」→「ファイルから開く」で開けます。`}); sendDlg.classList.remove("open"); toast("送る画面を開きました"); }
-  catch(e){ if (e.name === "AbortError") return; document.getElementById("sendStat").textContent = "この端末では送る画面が使えませんでした。「💾 ファイルを保存」で保存して、メールに添付してください。"; } });
-document.getElementById("sendCancel").addEventListener("click", () => sendDlg.classList.remove("open"));
-document.getElementById("sendGo").addEventListener("click", async () => {
-  const btn = document.getElementById("sendGo"), st = document.getElementById("sendStat"), max = +document.querySelector('input[name="sendQ"]:checked').value;
-  btn.disabled = true;
+let sendFile = null, sendJob = 0;
+const sendBtns = () => ["sendSave","sendGmail","sendShare"].map(id => document.getElementById(id));
+const sendMsgText = () => `${YEAR}年の写真カレンダーのデータです。\n写真カレンダーの「☰ メニュー」→「💾 保存・開く」→「ファイルから開く」で開いて、印刷をお願いします。`;
+// the file is made as soon as the dialog opens, so one tap on 「📤 送る」 opens the share screen straight away
+async function prepareSend(){
+  const job = ++sendJob, st = document.getElementById("sendStat"), max = +document.querySelector('input[name="sendQ"]:checked').value;
+  sendFile = null; sendBtns().forEach(b => b.disabled = true);
   try {
     const out = {app:"cal2027", version:1, sent:true, saved:new Date().toLocaleString("ja-JP"), events, layouts, customs, style, decos, cover, free: FREE_N, patterns, year: YEAR, photos:{}, stickers:{}};
     const ph = Object.entries(photos); let n = 0;
-    for (const [k, v] of ph){ st.textContent = `写真を準備しています… ${++n} / ${ph.length}`;
+    for (const [k, v] of ph){ if (job !== sendJob) return; st.textContent = `⏳ 送る準備をしています… 写真 ${++n} / ${ph.length}`;
       out.photos[k] = {data: await blobToData(await shrinkBlob(v.blob, max)), zoom:v.zoom, ox:v.ox, oy:v.oy, cut:!!v.cut, origData:null, edit:null}; }
     for (const [m, arr] of Object.entries(stickers)) out.stickers[m] = await Promise.all(arr.map(async x => ({...x, blob: undefined, orig: undefined, edit: null, origData: null, data: await blobToData(await shrinkBlob(x.blob, max))})));
+    if (job !== sendJob) return;
     const now = new Date(), p2 = v => String(v).padStart(2,"0");
-    const name = `Calendar ${YEAR} ${now.getFullYear()}-${p2(now.getMonth()+1)}-${p2(now.getDate())}.json`;
-    const file = new File([JSON.stringify(out)], name, {type:"application/json"}), mb = (file.size / 1048576).toFixed(1);
-    sendFile = file;
-    // sharing needs a fresh tap, so the file is made first and then sent with a second button
-    const canShare = !!(navigator.canShare && navigator.canShare({files:[file]}));
-    st.innerHTML = `✅ ファイルができました（${mb}MB）。下のボタンで送ってください。` + (file.size > 25e6 ? "<br>※25MBより大きいので、Gmailでは自動でGoogleドライブのリンクになります。" : "");
+    sendFile = new File([JSON.stringify(out)], `Calendar ${YEAR} ${now.getFullYear()}-${p2(now.getMonth()+1)}-${p2(now.getDate())}.json`, {type:"application/json"});
+    const mb = (sendFile.size / 1048576).toFixed(1), canShare = !!(navigator.canShare && navigator.canShare({files:[sendFile]}));
     document.getElementById("sendShare").style.display = canShare ? "" : "none";
-    document.getElementById("sendSave").style.display = "";
-    btn.style.display = "none";
-  } catch(e){ st.textContent = "うまく作れませんでした：" + (e.message || e); }
-  finally { btn.disabled = false; }
-});
+    sendBtns().forEach(b => b.disabled = false);
+    st.innerHTML = `✅ 準備ができました（${mb}MB）。` + (canShare ? "「📤 送る」でGmailやLINEを選べます。" : "「✉️ Gmailで送る」か「💾 保存だけ」を選んでください。") + (sendFile.size > 25e6 ? "<br>※25MBより大きいので、Gmailでは自動でGoogleドライブのリンクになります。" : "");
+  } catch(e){ if (job === sendJob) st.textContent = "うまく作れませんでした：" + (e.message || e); }
+}
+function sendDownload(){ if (!sendFile) return false; const a = document.createElement("a"); a.href = URL.createObjectURL(sendFile); a.download = sendFile.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); return true; }
+document.getElementById("sendCal").addEventListener("click", () => {
+  try { document.getElementById("sendTo").value = localStorage.getItem("cal2027-sendto") || ""; } catch(e){}
+  sendDlg.classList.add("open"); prepareSend(); });
+document.getElementById("sendCancel").addEventListener("click", () => { sendJob++; sendDlg.classList.remove("open"); });
+sendDlg.addEventListener("change", e => { if (e.target.name === "sendQ") prepareSend(); });
+document.getElementById("sendTo").addEventListener("input", e => { try { localStorage.setItem("cal2027-sendto", e.target.value.trim()); } catch(_){} });
+document.getElementById("sendShare").addEventListener("click", async () => { if (!sendFile) return;
+  const to = document.getElementById("sendTo").value.trim();
+  if (to) try { await navigator.clipboard.writeText(to); } catch(e){}
+  try { await navigator.share({files:[sendFile], title:"写真カレンダー", text: sendMsgText()}); sendDlg.classList.remove("open"); toast(to ? "送り先のアドレスをコピーしました。Gmailの宛先に貼り付けてください" : "送る画面を開きました"); }
+  catch(e){ if (e.name === "AbortError") return; document.getElementById("sendStat").textContent = "この端末では送る画面が使えませんでした。「✉️ Gmailで送る」を使ってください。"; } });
+document.getElementById("sendGmail").addEventListener("click", () => { if (!sendDownload()) return;
+  const to = document.getElementById("sendTo").value.trim();
+  const url = "https://mail.google.com/mail/?view=cm&fs=1" + (to ? "&to=" + encodeURIComponent(to) : "") + "&su=" + encodeURIComponent(`${YEAR}年 写真カレンダーの印刷のお願い`) + "&body=" + encodeURIComponent(sendMsgText());
+  window.open(url, "_blank");
+  document.getElementById("sendStat").innerHTML = `✉️ Gmailの新しいメールを開きました（宛先・件名・本文は入力済み）。<br>📎 クリップのマークから、保存された「${sendFile.name}」を添付して送信してください。`; });
+document.getElementById("sendSave").addEventListener("click", () => { if (sendDownload()) document.getElementById("sendStat").innerHTML = `「${sendFile.name}」を保存しました（パソコンではダウンロードフォルダ）。<br>メールやLINEに添付して送ってください。`; });
 const loadPick = document.getElementById("loadPick");
 document.getElementById("loadFile").addEventListener("click", () => loadPick.click());
 loadPick.addEventListener("change", async () => {
@@ -2636,7 +2644,7 @@ updateYearUI();
 .whatsnew ul{margin:6px 0 0;padding-left:1.2em;font-size:14px;line-height:1.6}.wn-ok{justify-self:end;min-width:110px;height:40px}
 @media print{.updban,.whatsnew-back,#topUpdate{display:none!important}}
 </style><script>
-const APP_VERSION = "20261224090157", APP_NOTES = [{"v": "20261224090157", "ver": "1.7", "title": "データを送るの不具合を修正", "notes": ["「データを送る」でエラーになることがあったのを直しました（ファイルを作ってから「📤 送る」を押す2段階に）"]}, {"v": "20261224085450", "ver": "1.6", "title": "データを送る", "notes": ["「☰ メニュー」→「📤 データを送る」で、カレンダーをファイルにしてGmailやLINEで送れます", "受け取ったファイルは「💾 保存・開く」→「ファイルから開く」で開けます（今の内容は自動で残ります）"]}, {"v": "20261224084951", "ver": "1.5", "title": "更新の動作確認", "notes": ["「🔄 更新」が正しく動くかを確かめるための版です（機能の変更はありません）"]}, {"v": "20261224084736", "ver": "1.4", "title": "バージョン番号", "notes": ["「v1.4」のようにバージョン番号を表示するようにしました（☰ メニューのいちばん下）"]}, {"v": "20261224084546", "title": "更新ボタンを確実に", "notes": ["「🔄 更新」を押したとき、確実に最新版を読み込むようにしました", "まだ新しい版が届いていないときは、そう表示します"], "ver": "1.3"}, {"v": "20261224084230", "title": "更新のお知らせと更新ボタン", "notes": ["新しい版が出ると、画面の上に「🔄 更新」ボタンとお知らせが出るようになりました", "更新したあと、何が変わったかをこの画面で表示します"], "ver": "1.2"}, {"v": "20261224083709", "title": "レイアウトとグリッド", "notes": ["写真枠のレイアウトが32種類に増えました", "「自分で編集」で1cm角のグリッドが出て、枠を線に合わせられます"], "ver": "1.1"}, {"v": "20261220184800", "ver": "1.0", "title": "iPhone版スタート", "notes": ["iPhoneのホーム画面から使えるようになりました"]}], APP_VER = (APP_NOTES[0] && APP_NOTES[0].ver) || "";
+const APP_VERSION = "20261224090453", APP_NOTES = [{"v": "20261224090453", "ver": "1.8", "title": "ワンタップで送る", "notes": ["「📤 データを送る」を開くと自動で準備するので、「📤 送る」を1回押すだけで送れます", "送り先のメールアドレスを覚えておけるようにしました", "パソコンでは「✉️ Gmailで送る」で、宛先・件名・本文が入ったメールを開きます"]}, {"v": "20261224090157", "ver": "1.7", "title": "データを送るの不具合を修正", "notes": ["「データを送る」でエラーになることがあったのを直しました（ファイルを作ってから「📤 送る」を押す2段階に）"]}, {"v": "20261224085450", "ver": "1.6", "title": "データを送る", "notes": ["「☰ メニュー」→「📤 データを送る」で、カレンダーをファイルにしてGmailやLINEで送れます", "受け取ったファイルは「💾 保存・開く」→「ファイルから開く」で開けます（今の内容は自動で残ります）"]}, {"v": "20261224084951", "ver": "1.5", "title": "更新の動作確認", "notes": ["「🔄 更新」が正しく動くかを確かめるための版です（機能の変更はありません）"]}, {"v": "20261224084736", "ver": "1.4", "title": "バージョン番号", "notes": ["「v1.4」のようにバージョン番号を表示するようにしました（☰ メニューのいちばん下）"]}, {"v": "20261224084546", "title": "更新ボタンを確実に", "notes": ["「🔄 更新」を押したとき、確実に最新版を読み込むようにしました", "まだ新しい版が届いていないときは、そう表示します"], "ver": "1.3"}, {"v": "20261224084230", "title": "更新のお知らせと更新ボタン", "notes": ["新しい版が出ると、画面の上に「🔄 更新」ボタンとお知らせが出るようになりました", "更新したあと、何が変わったかをこの画面で表示します"], "ver": "1.2"}, {"v": "20261224083709", "title": "レイアウトとグリッド", "notes": ["写真枠のレイアウトが32種類に増えました", "「自分で編集」で1cm角のグリッドが出て、枠を線に合わせられます"], "ver": "1.1"}, {"v": "20261220184800", "ver": "1.0", "title": "iPhone版スタート", "notes": ["iPhoneのホーム画面から使えるようになりました"]}], APP_VER = (APP_NOTES[0] && APP_NOTES[0].ver) || "";
 (() => {
   const fmt = v => String(v).replace(/^(\d{4})(\d\d)(\d\d)(\d\d)(\d\d).*/, "$1/$2/$3 $4:$5");
   const gt = document.getElementById("gTitle"); if (gt && APP_VER) gt.innerHTML += ` <span style="font-size:13px;font-weight:500;color:#8a7d70">v${APP_VER}</span>`;
